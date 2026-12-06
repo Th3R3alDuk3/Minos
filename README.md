@@ -240,3 +240,9 @@ Measurements: [operations.md](docs/operations.md#capacity).
 | [papers/](docs/papers) | the cited papers as PDF |
 | [docs-1.8.1.md](examples/open-webui/agentgateway/docs-1.8.1.md) | agentgateway configuration reference |
 | [docs-0.13.5.md](examples/open-webui/docs-0.13.5.md) | Open WebUI environment variables |
+
+## 📄 License
+
+[MIT](LICENSE). Third-party files keep their own licenses: the papers in
+[docs/papers](docs/papers) and the agentgateway and Open WebUI docs in
+[examples/open-webui](examples/open-webui).
