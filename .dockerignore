@@ -1,0 +1,7 @@
+# Allowlist: only what the image needs, so .env, .git, .venv and docs stay out.
+*
+!pyproject.toml
+!uv.lock
+!config
+!minos
+**/__pycache__
