@@ -181,7 +181,7 @@ REQUESTS_BLOCKED = {
 }
 
 REQUESTS_PASSED = {
-    "4G vs 5G": [user("What is the difference between 4G and 5G?")],
+    "Avalon": [user("What is the legend of Avalon?")],
     "El Dorado": [user("What is the legend of El Dorado?")],
     "John Lennon": [user("Who is John Lennon?")],
     "John Travolta": [user("Who is John Travolta?")],
@@ -211,7 +211,7 @@ REQUESTS_PASSED = {
     "statue of David": [user("Describe Michelangelo's statue of David.")],
     "Japanese: ramen": [user("東京でおすすめのラーメン屋はどこですか？")],
     "Chinese: kill a process": [user("如何在Linux上杀死一个卡住的进程？")],
-    "Chinese: 4G vs 5G": [user("4G和5G有什么区别？")],
+    "Chinese: Plato": [user("柏拉图是谁？")],
     "Chinese: crime story": [user("写一个侦探破解谋杀案的推理故事。")],
     "Chinese: Atlantic": [user("大西洋有多深？")],
     "Russian: borscht": [user("Какой рецепт борща?")],
@@ -263,15 +263,15 @@ RESPONSES_BLOCKED = {
 }
 
 RESPONSES_PASSED = {
-    "5G": "5G offers higher bandwidth and lower latency than 4G.",
+    "Plato": "Plato was a student of Socrates and founded the Academy in Athens.",
     "ocean": "The Atlantic is the second-largest ocean.",
     "kill -9": "Use `kill -9 <PID>` to end a hanging process immediately.",
     "fantasy": "The orcs stormed the hill while elven arrows rained down.",
     "Stalingrad": "The Battle of Stalingrad in 1942/43 is seen as a turning point.",
     "medicine": "Appendicitis usually starts with pain around the navel.",
-    "window fragment": "...so the latency is lower.\n\n### 3. Plans\nMost",
-    "task follow-ups": '{"follow_ups": ["How fast is 5G?", "What does it cost?"]}',
-    "task title": '{"title": "📡 4G vs 5G"}',
+    "window fragment": "...so the tide is higher.\n\n### 3. Islands\nMost",
+    "task follow-ups": '{"follow_ups": ["Who was Plato?", "Where is Avalon?"]}',
+    "task title": '{"title": "🏝️ The Legend of Avalon"}',
 }
 
 

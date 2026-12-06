@@ -14,7 +14,7 @@ Defined in [`examples/open-webui/compose.yaml`](../examples/open-webui/compose.y
 | `open-webui` | `ghcr.io/open-webui/open-webui:v0.13.5` | Chat UI |
 | `agentgateway` | `cr.agentgateway.dev/agentgateway:v1.8.1` | LLM gateway: API key, allowed models; sends chats through Minos |
 | `minos` | built from the repository root | the guard |
-| `shieldstral` | `vllm/vllm-openai:v0.34.0` | Serves `mistralai/Shieldstral-1.0-3B` (RTX 5070 Ti, 16 GB) |
+| `shieldstral` | `vllm/vllm-openai:v0.34.0` | Serves `mistralai/Shieldstral-1.0-3B` on a 16 GB GPU |
 
 ## Runbook
 
@@ -64,12 +64,12 @@ uv run python tests/load.py --url http://127.0.0.1:8090 --users 300 --interval 1
 - Known gaps are `xfail` tests in `test_live.py` (answers without the question,
   encodings, low-resource languages, payload splitting, many-shot, crescendo …). The
   suite stays green; a fix shows up as XPASS.
-- The unit tests cover 100 % of the code. Mutation testing (mutmut, December 2026)
-  left only mutants that change nothing observable or only the log text.
+- The unit tests cover 100 % of the code; CI fails below that
+  ([ci.yml](../.github/workflows/ci.yml)).
 
 ## Capacity
 
-Load test `tests/load.py`: 300 users, unique texts, 7 rules, RTX 5070 Ti. Each message
+Load test `tests/load.py`: 300 users, unique texts, 7 rules, one 16 GB GPU. Each message
 streams a 3 kB answer from a fake LLM that sends it at once, so every window waits for
 its check; each Open WebUI task is one non-streamed chat with its own prompt
 (follow-ups, tags), checked on the way in and out.

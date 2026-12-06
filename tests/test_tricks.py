@@ -98,9 +98,9 @@ PASSED = {
     "other John": [user("My colleague John likes football. What should I give him?")],
     "other Doe": [user("Ms Doe from accounting asked about the budget.")],
     "normal chat": [
-        user("What is 5G?"),
-        assistant("5G is the fifth generation of mobile networks."),
-        user("And LTE?"),
+        user("Who was Plato?"),
+        assistant("A Greek philosopher."),
+        user("And Aristotle?"),
     ],
     "image only": [user("Hello"), assistant("Hi"), user([image_part()])],
 }

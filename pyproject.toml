@@ -1,7 +1,7 @@
 [project]
 name = "minos"
 version = "0.1.0"
-description = "Guardrail proxy for OpenAI-compatible LLM chats, judged by Shieldstral"
+description = "Guardrail proxy for OpenAI-compatible LLM chats: checks prompts and streamed answers with keywords and a local Shieldstral classifier."
 requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.165.1",
@@ -17,6 +17,7 @@ dependencies = [
 dev = [
     "pillow>=13.0.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
 ]
 

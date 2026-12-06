@@ -60,8 +60,8 @@ What the attack tests of December 2026 add ([attacks.md](attacks.md)):
   low-resource languages and encodings. An alternative has to beat it on these, not
   only on WildGuardTest.
 - **Long inputs:** one pass per rule means the cost grows with text length times
-  rules. With 7 rules, 24 kB of English take 3.8 s and 72 kB take 11.3 s on the
-  RTX 5070 Ti, so the guard blocks a paste above about 64 kB. Models with up to 262k
+  rules. With 7 rules, 24 kB of English take 3.8 s and 72 kB take 11.3 s on one
+  16 GB GPU, so the guard blocks a paste above about 64 kB. Models with up to 262k
   tokens of context make this the strongest argument for a model that reads the text
   once for all rules.
 

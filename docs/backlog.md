@@ -30,7 +30,7 @@
         - one rules file per classifier through `MINOS_RULES_FILE`, because
           thresholds and query wording are calibrated per model.
      2. Serve it with a small HTTP server around Perplexity's `pplx_decider` package.
-        On the 16 GB GPU, pause Shieldstral for the test.
+        On a 16 GB GPU, pause Shieldstral for the test.
      3. Run `test_live.py`, the cases in `test_monitor.py`, then `load.py`.
      4. Only if it wins: send all rules for one text in one request, which is where
         the GPU saving comes from.

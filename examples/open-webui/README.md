@@ -12,7 +12,7 @@ sends every chat through Minos to OpenRouter.
 
 ## Requirements
 
-- Docker with an NVIDIA GPU with 16 GB (tested on an RTX 5070 Ti)
+- Docker with an NVIDIA GPU with 16 GB
 - Shieldstral in the Hugging Face cache, because vLLM runs offline:
   `hf download mistralai/Shieldstral-1.0-3B`
 - An OpenRouter API key
