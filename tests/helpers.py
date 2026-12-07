@@ -11,6 +11,7 @@ from minos.schemas.rules import Phase
 from minos.services.guard import Guard
 from minos.services.rules import RulesStore
 from minos.services.shieldstral import Shieldstral
+from minos.settings import Settings
 
 Classify = Callable[[str, Document], float]
 
@@ -119,7 +120,8 @@ def evaluate_live(
 
     async def evaluate() -> str | None:
         async with AsyncClient(timeout=120) as http:
-            shieldstral = Shieldstral(http, HttpUrl(url))
+            model = Settings().shieldstral_model
+            shieldstral = Shieldstral(http, HttpUrl(url), model)
             guard = Guard(
                 shieldstral, rules_store, chunk_bytes=24000, max_bytes=450_000
             )

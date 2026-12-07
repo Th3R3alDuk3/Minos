@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MINOS_")
 
     shieldstral_url: HttpUrl = HttpUrl("http://shieldstral:8000/v1/chat/completions")
+    # The name vLLM serves the model under: --served-model-name, by default the model.
+    shieldstral_model: str = "mistralai/Shieldstral-1.0-3B"
     # Relative to the working directory; reloaded on save.
     rules_file: Path = Path("config/rules.toml")
     # Hosts the gateway may name in the x-minos-upstream header, as a JSON list.

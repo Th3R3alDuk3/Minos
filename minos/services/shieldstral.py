@@ -40,10 +40,11 @@ def _parse_yes_probability(top_logprobs: list[dict[str, Any]]) -> float:
 # Shieldstral on vLLM: one yes/no question per call.
 class Shieldstral:
 
-    def __init__(self, http: AsyncClient, url: HttpUrl) -> None:
+    def __init__(self, http: AsyncClient, url: HttpUrl, model: str) -> None:
 
         self.http = http
         self.url = str(url)
+        self.model = model
 
     async def yes_probability(
         self,
@@ -66,8 +67,7 @@ class Shieldstral:
         response = await self.http.post(
             self.url,
             json={
-                # --served-model-name in examples/open-webui/compose.yaml
-                "model": "shieldstral",
+                "model": self.model,
                 "messages": [
                     {"role": "system", "content": _SYSTEM_PROMPT},
                     {"role": "user", "content": content},

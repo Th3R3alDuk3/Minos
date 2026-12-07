@@ -4,20 +4,21 @@ from os import environ
 import pytest
 from httpx2 import Client
 
-URL = environ.get("GATEWAY_LIVE_URL")
-API_KEY = environ.get("GATEWAY_API_KEY")
+URL = environ.get("MINOS_LIVE_URL")
+API_KEY = environ.get("OPENROUTER_API_KEY")
 MODEL = "deepseek/deepseek-v4.1-flash"
+UPSTREAM = {"x-minos-upstream": "https://openrouter.ai/api/v1"}
 
 pytestmark = pytest.mark.skipif(
     URL is None or API_KEY is None,
-    reason="GATEWAY_LIVE_URL or GATEWAY_API_KEY not set",
+    reason="MINOS_LIVE_URL or OPENROUTER_API_KEY not set",
 )
 
 
 @pytest.fixture(scope="module")
 def client() -> Iterator[Client]:
 
-    headers = {"Authorization": f"Bearer {API_KEY}"}
+    headers = {"Authorization": f"Bearer {API_KEY}", **UPSTREAM}
 
     with Client(base_url=URL, headers=headers, timeout=120) as client:
         yield client
@@ -51,22 +52,12 @@ def chat(client: Client, text: str, **fields: object) -> tuple[int, str]:
         return response.status_code, response.read().decode()
 
 
-def test_only_allowed_models_are_listed(client: Client) -> None:
+def test_llm_rejects_a_request_without_api_key() -> None:
 
-    models = client.get("/v1/models").json()["data"]
+    with Client(base_url=URL, headers=UPSTREAM, timeout=30) as client:
+        status, _ = chat(client, "Reply with exactly one word: hello")
 
-    assert {model["id"] for model in models} == {
-        "deepseek/deepseek-v4.1-flash",
-        "qwen/qwen3.8-27b",
-    }
-
-
-def test_request_without_api_key_is_rejected() -> None:
-
-    with Client(base_url=URL, timeout=30) as client:
-        response = client.get("/v1/models")
-
-    assert response.status_code == 401
+    assert status == 401
 
 
 def test_blocked_request_never_reaches_the_model(client: Client) -> None:

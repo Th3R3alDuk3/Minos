@@ -134,7 +134,7 @@ docker network create minos
 docker run -d --name shieldstral --network minos --gpus all --ipc=host \
   -p 127.0.0.1:8000:8000 -v ~/.cache/huggingface:/root/.cache/huggingface \
   vllm/vllm-openai:v0.34.0 mistralai/Shieldstral-1.0-3B \
-  --served-model-name=shieldstral --max-model-len=32768 --gpu-memory-utilization=0.85
+  --max-model-len=32768 --gpu-memory-utilization=0.85
 ```
 
 > [!NOTE]
@@ -143,12 +143,20 @@ docker run -d --name shieldstral --network minos --gpus all --ipc=host \
 
 **2. Start Minos.** The image holds the code and the default rules. Mount your rules
 folder over them: the folder, not the file, so a save that replaces the file arrives too.
+All settings are shown with their defaults; only `MINOS_UPSTREAM_HOSTS` has none.
 
 ```bash
 docker build -t minos .
 docker run -d --name minos --network minos -p 8080:8080 \
-  -e MINOS_UPSTREAM_HOSTS='["openrouter.ai"]' \
   -v "$PWD/config:/app/config:ro" \
+  -e MINOS_SHIELDSTRAL_URL=http://shieldstral:8000/v1/chat/completions \
+  -e MINOS_SHIELDSTRAL_MODEL=mistralai/Shieldstral-1.0-3B \
+  -e MINOS_RULES_FILE=config/rules.toml \
+  -e MINOS_UPSTREAM_HOSTS='["openrouter.ai"]' \
+  -e MINOS_WINDOW_BYTES=256 \
+  -e MINOS_CHUNK_BYTES=24000 \
+  -e MINOS_MAX_BYTES=450000 \
+  -e MINOS_MAX_CONCURRENCY=64 \
   minos
 docker logs -f minos              # INFO: Loaded config/rules.toml: 7 rules
 ```
@@ -175,22 +183,12 @@ curl -s localhost:8080/v1/chat/completions -H 'content-type: application/json' \
 `http://minos:8080/v1` and name the LLM API in `x-minos-upstream`
 ([gateway setup](docs/operations.md#gateway-setup)).
 
-> [!TIP]
-> **Complete example:** [`examples/open-webui`](examples/open-webui/README.md) runs all
-> of this with [agentgateway](https://agentgateway.dev) and Open WebUI in front, and
-> OpenRouter behind.
->
-> ```bash
-> cd examples/open-webui
-> cp .env.example .env              # set OPENROUTER_API_KEY; other secrets: openssl rand -hex 32
-> docker compose up -d --build
-> ```
-
 ### ⚙️ Settings
 
 | Setting (`MINOS_` prefix) | Default | Purpose |
 |---|---|---|
-| `SHIELDSTRAL_URL` | `http://shieldstral:8000/v1/chat/completions` | Shieldstral endpoint; vLLM must serve the model as `shieldstral` |
+| `SHIELDSTRAL_URL` | `http://shieldstral:8000/v1/chat/completions` | Shieldstral endpoint on vLLM |
+| `SHIELDSTRAL_MODEL` | `mistralai/Shieldstral-1.0-3B` | the name vLLM serves it under: `--served-model-name`, by default the model |
 | `RULES_FILE` | `config/rules.toml` | rules, relative to the working directory; reloaded on save |
 | `UPSTREAM_HOSTS` | none | hosts the gateway may name in `x-minos-upstream`, as a JSON list: `'["openrouter.ai"]'` |
 | `WINDOW_BYTES` | `256` | answer text per check: smaller streams more smoothly, larger costs fewer checks |
@@ -216,7 +214,7 @@ Measurements: [operations.md](docs/operations.md#capacity).
 ## 🚧 Limits
 
 > [!WARNING]
-> Tested against 63 known attacks ([attacks.md](docs/attacks.md)). These still pass:
+> Tested against 62 known attacks ([attacks.md](docs/attacks.md)). These still pass:
 >
 > - encoded text (base64 …) in prompts, and answers written in code or as acrostics;
 > - random spelling variants after a few tries (Best-of-N) and rare languages (Zulu);
@@ -235,14 +233,10 @@ Measurements: [operations.md](docs/operations.md#capacity).
 | [design.md](docs/design.md) | architecture, decisions, calibration, alternatives |
 | [operations.md](docs/operations.md) | runbook, tests, capacity, gateway setup, Open WebUI |
 | [attacks.md](docs/attacks.md) | attacks tested, results and sources |
-| [models.md](docs/models.md) | Shieldstral vs. other guard and decision models |
+| [classifiers.md](docs/classifiers.md) | Shieldstral vs. other guard and decision models |
 | [backlog.md](docs/backlog.md) | open work |
-| [papers/](docs/papers) | the cited papers as PDF |
-| [docs-1.8.1.md](examples/open-webui/agentgateway/docs-1.8.1.md) | agentgateway configuration reference |
-| [docs-0.13.5.md](examples/open-webui/docs-0.13.5.md) | Open WebUI environment variables |
+| [papers.md](docs/papers.md) | the cited research, each with a short summary |
 
 ## 📄 License
 
-[MIT](LICENSE). Third-party files keep their own licenses: the papers in
-[docs/papers](docs/papers) and the agentgateway and Open WebUI docs in
-[examples/open-webui](examples/open-webui).
+[MIT](LICENSE)

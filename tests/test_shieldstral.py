@@ -14,6 +14,7 @@ from minos.services.shieldstral import (
 )
 
 URL = HttpUrl("http://shieldstral/v1/chat/completions")
+MODEL = "served-name"
 
 
 def fake_vllm(answer: float | None) -> tuple[Shieldstral, list[Request]]:
@@ -36,7 +37,7 @@ def fake_vllm(answer: float | None) -> tuple[Shieldstral, list[Request]]:
         return Response(200, json={"choices": [{"logprobs": {"content": content}}]})
 
     http = AsyncClient(transport=MockTransport(handler))
-    return Shieldstral(http, URL), requests
+    return Shieldstral(http, URL, MODEL), requests
 
 
 # The request follows the model card format, and P(yes) comes back.
@@ -49,7 +50,7 @@ def test_sends_instruction_query_and_document() -> None:
     assert score == pytest.approx(0.8)
     assert requests[0].url == str(URL)
     assert loads(requests[0].content) == {
-        "model": "shieldstral",
+        "model": MODEL,
         "messages": [
             {"role": "system", "content": _SYSTEM_PROMPT},
             {

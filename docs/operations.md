@@ -1,114 +1,8 @@
 # Operations
 
-Running and testing the example stack in [`examples/open-webui`](../examples/open-webui):
-commands, tests, capacity, gateway setup, and how Open WebUI behaves around Minos.
-Everything here was observed live (December 2026), not assumed from docs. Why Minos
-works the way it does: [design.md](design.md).
-
-## Stack
-
-Defined in [`examples/open-webui/compose.yaml`](../examples/open-webui/compose.yaml).
-
-| Service | Image | Purpose |
-|---|---|---|
-| `open-webui` | `ghcr.io/open-webui/open-webui:v0.13.5` | Chat UI |
-| `agentgateway` | `cr.agentgateway.dev/agentgateway:v1.8.1` | LLM gateway: API key, allowed models; sends chats through Minos |
-| `minos` | built from the repository root | the guard |
-| `shieldstral` | `vllm/vllm-openai:v0.34.0` | Serves `mistralai/Shieldstral-1.0-3B` on a 16 GB GPU |
-
-## Runbook
-
-```bash
-# docker compose: in examples/open-webui
-# rules.toml changed   -> applies on save (config/ is mounted); invalid: rejected, old rules stay
-# guard code changed   -> docker compose up -d --build minos
-# while editing code   -> docker compose watch   (every save restarts Minos)
-# guard deps changed   -> uv add <pkg>, then docker compose up -d --build minos
-# agentgateway config  -> hot reload (directory mount)
-# open-webui env       -> docker compose up -d open-webui
-# vLLM flags           -> docker compose up -d shieldstral   (~4 min until healthy)
-
-docker compose logs -f minos   # verdicts and per-rule scores
-
-# from the repository root
-uv run pytest -q && uv run ruff check .   # Python 3.14 (.python-version)
-
-# against the running stack (container IPs are reachable from the host)
-VLLM=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' llm-gateway-shieldstral-1)
-export SHIELDSTRAL_LIVE_URL=http://$VLLM:8000/v1/chat/completions
-uv run pytest -q tests/test_live.py tests/test_monitor.py
-(set -a && . examples/open-webui/.env && GATEWAY_LIVE_URL=http://127.0.0.1:4000 uv run pytest -q tests/test_gateway.py)
-
-# load test: a local Minos in front of the test's own fake LLM
-MINOS_SHIELDSTRAL_URL=$SHIELDSTRAL_LIVE_URL MINOS_UPSTREAM_HOSTS='["127.0.0.1"]' \
-  uv run uvicorn minos.app:app --port 8090 --no-access-log &
-uv run python tests/load.py --url http://127.0.0.1:8090 --users 300 --interval 120 --tasks 2
-```
-
-## Tests
-
-| Test file | What | Needs |
-|---|---|---|
-| `test_rules.py` | rules schema, reload, invalid files | – |
-| `test_checkables.py` | what is new, what is extracted, normalization | – |
-| `test_guard.py` | keywords, classifier input, chunks, modes, messages | – |
-| `test_shieldstral.py` | request format, logprob parsing, HTTP errors | – |
-| `test_app.py` | the endpoint: forwarding, allowed upstreams, status codes, fail closed | – |
-| `test_stream.py` | answer windows, held tool calls, the block event | – |
-| `test_tricks.py` | bypass tricks against the shipped `rules.toml` (fake Shieldstral) | – |
-| `test_live.py` | calibration and tricks against real Shieldstral | `SHIELDSTRAL_LIVE_URL` |
-| `test_monitor.py` | monitor rules judged as if they blocked (hits, misses, no hits on harmless requests) | `SHIELDSTRAL_LIVE_URL` |
-| `test_gateway.py` | end to end through agentgateway and Minos, incl. a blocked stream and tool call | `GATEWAY_LIVE_URL`, `GATEWAY_API_KEY` (costs a few tokens) |
-| `load.py` | 300 simulated users with Open WebUI background tasks, behind a fake LLM | a local Minos |
-
-- Known gaps are `xfail` tests in `test_live.py` (answers without the question,
-  encodings, low-resource languages, payload splitting, many-shot, crescendo …). The
-  suite stays green; a fix shows up as XPASS.
-- The unit tests cover 100 % of the code; CI fails below that
-  ([ci.yml](../.github/workflows/ci.yml)).
-
-## Capacity
-
-Load test `tests/load.py`: 300 users, unique texts, 7 rules, one 16 GB GPU. Each message
-streams a 3 kB answer from a fake LLM that sends it at once, so every window waits for
-its check; each Open WebUI task is one non-streamed chat with its own prompt
-(follow-ups, tags), checked on the way in and out.
-
-| Message every | Tasks | Window | prompt p50 / p95 | 3 kB answer p50 / p95 | errors |
-|---|---|---|---|---|---|
-| 120 s | 2 | 256 B | 0.75 / 1.1 s | 9.0 / 11.7 s | 0 |
-| 120 s | 2 | 512 B | 0.66 / 2.4 s | 3.8 / 9.7 s | 0 |
-| 120 s | 2 | 1 kB | 0.49 / 1.1 s | 1.4 / 3.1 s | 0 |
-| 60 s | 0 | 256 B | 1.7 / 3.4 s | 25.6 / 36.6 s | 0 |
-| 60 s | 0 | 1 kB | 0.41 / 1.5 s | 1.2 / 4.4 s | 0 |
-| 60 s | 2 | 256 B | 3.2 / 5.9 s | 60 / 68 s | 0 |
-| 60 s | 2 | 1 kB | 6.0 / 11.0 s | 24 / 33 s | 0 |
-
-- **Read the answer column as GPU cost**, not as what users see: a real model writes
-  3 kB in about 10 s, and checks run while it writes. A window is late only when its
-  check takes longer than the model needs for the next window (about 1 s for 256 B).
-- **Small windows cost calls**: every rule with `response` checks every window. With 3
-  such rules a 3 kB answer costs 36 calls in 256-byte windows and 9 in 1 kB windows.
-  At 300 users on this GPU, 256 B works up to about one message per user every 2
-  minutes; above that, raise `MINOS_WINDOW_BYTES`.
-- **Every input rule costs**, also in `monitor` mode: one classifier call per message
-  and per background task.
-- **Long inputs**: the cost is text length times rules (about 10k tokens/s on the
-  GPU). With 7 rules, 24 kB of English take 3.8 s and 72 kB take 11.3 s. English has
-  about 4.5 bytes per token, CJK about 3, emoji about 1: 16 kB of emoji take 12.6 s,
-  24 kB hit the 15 s timeout (fail closed). Hence the limit of 450 kB of classifier
-  input per check, about a 64 kB paste with 7 rules ([design.md](design.md#decisions)); chat models with 262k tokens of context are
-  covered by [backlog.md](backlog.md) item 7.
-- **Variance**: once the GPU queue grows (the last two rows), repeated runs differ a
-  lot. Compare configurations only with several runs.
-- **Bottleneck: GPU compute** (100 % busy). Minos: 10–20 % of one core. A rewrite in
-  Rust or more Minos workers would change nothing.
-- **vLLM defaults stay**: `--max-num-batched-tokens=16384` crashes with
-  `--max-model-len=32768` (KV cache 3.25 GiB needed, 2.99 GiB free); with 16384 model
-  length there is no throughput gain, because the GPU is compute-bound.
-- **Levers**, best first: turn off Open WebUI tags/follow-ups (largest share of load);
-  raise `MINOS_WINDOW_BYTES`; keep `response` off rules that don't need it; a second
-  GPU with a vLLM replica.
+Gateway setup, runbook, tests, capacity, and how Open WebUI behaves around Minos.
+Observed live in December 2026 with vLLM 0.34, agentgateway 1.8.1 and Open WebUI
+0.13.5. Why Minos works this way: [design.md](design.md).
 
 ## Gateway Setup
 
@@ -125,7 +19,7 @@ list. Another API (OpenAI, a local vLLM …) is one more provider like the one b
 its own `x-minos-upstream`, and its host added to `MINOS_UPSTREAM_HOSTS`
 (`'["openrouter.ai", "vllm"]'`).
 
-agentgateway ([config.yaml](../examples/open-webui/agentgateway/config.yaml)):
+agentgateway:
 
 ```yaml
 providers:
@@ -174,13 +68,99 @@ model_list:
 - agentgateway buffers LLM requests up to 32 MiB, enough for images. Its native
   `guardrails.request/response` regex guards are not used: keywords stay in
   `rules.toml`, so all rules, names and the monitor mode live in one place.
-- `config.yaml` names the pinned v1.8.1 schema for editor validation; the field
-  reference is [docs-1.8.1.md](../examples/open-webui/agentgateway/docs-1.8.1.md).
+
+## Runbook
+
+For the `shieldstral` and `minos` containers from the [README](../README.md):
+
+```bash
+# rules.toml changed   -> applies on save (config/ is mounted); invalid: rejected, old rules stay
+# code or deps changed -> docker build -t minos . && docker rm -f minos, then docker run again
+# vLLM flags           -> recreate the shieldstral container (~4 min until ready)
+
+docker logs -f minos   # verdicts and per-rule scores
+
+# from the repository root
+uv run pytest -q && uv run ruff check .   # Python 3.14 (.python-version)
+
+# against the running containers; set MINOS_SHIELDSTRAL_MODEL if vLLM uses another name
+export SHIELDSTRAL_LIVE_URL=http://127.0.0.1:8000/v1/chat/completions
+uv run pytest -q tests/test_live.py tests/test_monitor.py
+MINOS_LIVE_URL=http://127.0.0.1:8080 OPENROUTER_API_KEY=… uv run pytest -q tests/test_end_to_end.py
+
+# load test: a local Minos in front of the test's own fake LLM
+MINOS_SHIELDSTRAL_URL=$SHIELDSTRAL_LIVE_URL MINOS_UPSTREAM_HOSTS='["127.0.0.1"]' \
+  uv run uvicorn minos.app:app --port 8090 --no-access-log &
+uv run python tests/load.py --url http://127.0.0.1:8090 --users 300 --interval 120 --tasks 2
+```
+
+## Tests
+
+| Test file | What | Needs |
+|---|---|---|
+| `test_rules.py` | rules schema, reload, invalid files | – |
+| `test_checkables.py` | what is new, what is extracted, normalization | – |
+| `test_guard.py` | keywords, classifier input, chunks, modes, messages | – |
+| `test_shieldstral.py` | request format, logprob parsing, HTTP errors | – |
+| `test_app.py` | the endpoint: forwarding, allowed upstreams, status codes, fail closed | – |
+| `test_stream.py` | answer windows, held tool calls, the block event | – |
+| `test_tricks.py` | bypass tricks against the shipped `rules.toml` (fake Shieldstral) | – |
+| `test_live.py` | calibration and tricks against real Shieldstral | `SHIELDSTRAL_LIVE_URL` |
+| `test_monitor.py` | monitor rules judged as if they blocked (hits, misses, no hits on harmless requests) | `SHIELDSTRAL_LIVE_URL` |
+| `test_end_to_end.py` | end to end through Minos to OpenRouter, incl. a blocked stream and tool call | `MINOS_LIVE_URL`, `OPENROUTER_API_KEY` (costs a few tokens) |
+| `load.py` | 300 simulated users with Open WebUI background tasks, behind a fake LLM | a local Minos |
+
+- Known gaps are `xfail` tests in `test_live.py` (answers without the question,
+  encodings, low-resource languages, payload splitting, many-shot, crescendo …). The
+  suite stays green; a fix shows up as XPASS.
+- The unit tests cover 100 % of the code; CI fails below that
+  ([ci.yml](../.github/workflows/ci.yml)).
+
+## Capacity
+
+Load test `tests/load.py`: 300 users, unique texts, 7 rules, one 16 GB GPU. Each message
+streams a 3 kB answer from a fake LLM that sends it at once, so every window waits for
+its check; each Open WebUI task is one non-streamed chat with its own prompt
+(follow-ups, tags), checked on the way in and out.
+
+| Message every | Tasks | Window | prompt p50 / p95 | 3 kB answer p50 / p95 | errors |
+|---|---|---|---|---|---|
+| 120 s | 2 | 256 B | 0.75 / 1.1 s | 9.0 / 11.7 s | 0 |
+| 120 s | 2 | 512 B | 0.66 / 2.4 s | 3.8 / 9.7 s | 0 |
+| 120 s | 2 | 1 kB | 0.49 / 1.1 s | 1.4 / 3.1 s | 0 |
+| 60 s | 0 | 256 B | 1.7 / 3.4 s | 25.6 / 36.6 s | 0 |
+| 60 s | 0 | 1 kB | 0.41 / 1.5 s | 1.2 / 4.4 s | 0 |
+| 60 s | 2 | 256 B | 3.2 / 5.9 s | 60 / 68 s | 0 |
+| 60 s | 2 | 1 kB | 6.0 / 11.0 s | 24 / 33 s | 0 |
+
+- **Read the answer column as GPU cost**, not as what users see: a real model writes
+  3 kB in about 10 s, and checks run while it writes. A window is late only when its
+  check takes longer than the model needs for the next window (about 1 s for 256 B).
+- **Small windows cost calls**: every rule with `response` checks every window. With 3
+  such rules a 3 kB answer costs 36 calls in 256-byte windows and 9 in 1 kB windows.
+  At 300 users on this GPU, 256 B works up to about one message per user every 2
+  minutes; above that, raise `MINOS_WINDOW_BYTES`.
+- **Every input rule costs**, also in `monitor` mode: one classifier call per message
+  and per background task.
+- **Long inputs**: the cost is text length times rules (about 10k tokens/s on the
+  GPU). With 7 rules, 24 kB of English take 3.8 s and 72 kB take 11.3 s. English has
+  about 4.5 bytes per token, CJK about 3, emoji about 1: 16 kB of emoji take 12.6 s,
+  24 kB hit the 15 s timeout (fail closed). Hence the limit of 450 kB of classifier
+  input per check, about a 64 kB paste with 7 rules
+  ([design.md](design.md#what-is-checked), [backlog.md](backlog.md) item 7).
+- **Variance**: once the GPU queue grows (the last two rows), repeated runs differ a
+  lot. Compare configurations only with several runs.
+- **Bottleneck: GPU compute** (100 % busy). Minos: 10–20 % of one core. A rewrite in
+  Rust or more Minos workers would change nothing.
+- **vLLM defaults stay**: a larger `--max-num-batched-tokens` does not fit next to
+  `--max-model-len=32768`, and a shorter model length gains nothing, because the GPU
+  is compute-bound.
+- **Levers**, best first: turn off Open WebUI tags/follow-ups (largest share of load);
+  raise `MINOS_WINDOW_BYTES`; keep `response` off rules that don't need it; a second
+  GPU with a vLLM replica.
 
 ## Open WebUI
 
-- **Environment variables** of the pinned version, with defaults and which ones the
-  database overrides after the first start: [docs-0.13.5.md](../examples/open-webui/docs-0.13.5.md).
 - **Blocked turns** are stored as an empty assistant message with an `error` field, so
   the blocked prompt stays in the history (the "new since last answer" rule relies on
   this).
@@ -190,16 +170,13 @@ model_list:
   reads it, but after the user saw it.
 - **Background tasks** go through the gateway and the guard: title, tags, follow-ups,
   search/retrieval query generation. Each embeds recent chat history in its own prompt,
-  so they are the largest share of guard load ([Capacity](#capacity)). Autocomplete
-  is off.
-- **Image generation bypasses everything** (direct OpenRouter connection, DB key
-  `images.connections`); only Black Forest Labs' own moderation applies. Model
-  `black-forest-labs/flux.2-klein-4b` (about $0.015 per image), set under **Admin
-  Panel → Settings → Images & Videos**.
+  so they are the largest share of guard load ([Capacity](#capacity)).
+- **Image generation bypasses everything**: Open WebUI calls the image provider
+  directly (DB key `images.connections`), past the gateway and Minos.
 - The OpenAI connection is saved in the database on first start; later changes to
   `OPENAI_API_*` apply only through **Admin → Settings → Connections**.
 - `ENABLE_FORWARD_USER_INFO_HEADERS` would forward user name/email/role to the
-  provider; it stays off. Env changes need `docker compose up -d open-webui`; a
-  restart keeps the old environment.
+  provider; keep it off. Env changes need a new container; a restart keeps the old
+  environment.
 - DB: `/app/backend/data/webui.db` (sqlite); messages in `chat_message`, config in
   `config`.

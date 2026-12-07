@@ -44,7 +44,9 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[dict[str, object]]:
         # Models may think for minutes before the first token.
         AsyncClient(timeout=Timeout(300, connect=10), limits=llm_limits) as llm_http,
     ):
-        shieldstral = Shieldstral(shieldstral_http, settings.shieldstral_url)
+        shieldstral = Shieldstral(
+            shieldstral_http, settings.shieldstral_url, settings.shieldstral_model
+        )
         guard = Guard(
             shieldstral, rules_store, settings.chunk_bytes, settings.max_bytes
         )
