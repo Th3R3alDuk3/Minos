@@ -9,7 +9,7 @@
 Every prompt is checked before the model sees it, every answer while it streams,<br>
 against rules written in plain English. The classifier runs offline on one GPU.
 
-`Python 3.14` · `FastAPI` · `vLLM 0.34` · `classifier: Shieldstral 3B` · `on error: block everything (fail closed)`
+`Rust` · `axum` · `vLLM 0.34` · `classifier: Shieldstral 3B` · `on error: block everything (fail closed)`
 
 </div>
 
@@ -120,7 +120,7 @@ rules:
 > then switch to `block`.
 >
 > ```text
-> INFO: response ['Atlantis'] monitor=[] | Sexual content=0.00, John Doe=0.00, Atlantis=kw:Atlantis | 59ms
+> INFO response ["Atlantis"] monitor=[] | Sexual content=0.00, John Doe=0.00, Atlantis=kw:Atlantis | 59ms
 > ```
 
 ## 🚀 Run
@@ -141,7 +141,7 @@ docker run -d --name shieldstral --network minos --gpus all --ipc=host \
 > vLLM downloads the model on first start and is ready after about 4 minutes; until
 > then every check fails closed (HTTP 500).
 
-**2. Start Minos.** The image holds the code and the default rules. Mount your rules
+**2. Start Minos.** The image holds the binary and the default rules. Mount your rules
 folder over them: the folder, not the file, so a save that replaces the file arrives too.
 All settings are shown with their defaults; only `MINOS_UPSTREAM_HOSTS` has none.
 
@@ -149,24 +149,26 @@ All settings are shown with their defaults; only `MINOS_UPSTREAM_HOSTS` has none
 docker build -t minos .
 docker run -d --name minos --network minos -p 8080:8080 \
   -v "$PWD/config:/app/config:ro" \
+  -e MINOS_ADDRESS=0.0.0.0:8080 \
   -e MINOS_SHIELDSTRAL_URL=http://shieldstral:8000/v1/chat/completions \
   -e MINOS_SHIELDSTRAL_MODEL=mistralai/Shieldstral-1.0-3B \
   -e MINOS_RULES_FILE=config/rules.yaml \
-  -e MINOS_UPSTREAM_HOSTS='["openrouter.ai"]' \
+  -e MINOS_UPSTREAM_HOSTS=openrouter.ai \
   -e MINOS_WINDOW_BYTES=256 \
   -e MINOS_CHUNK_BYTES=24000 \
   -e MINOS_MAX_BYTES=450000 \
   -e MINOS_MAX_CONCURRENCY=64 \
   minos
-docker logs -f minos              # INFO: Loaded config/rules.yaml: 7 rules
+docker logs -f minos              # INFO Loaded config/rules.yaml: 7 rules
 ```
 
-Or without Docker, from the repository root:
+Or without Docker, from the repository root (rustup installs the toolchain from
+`rust-toolchain.toml`):
 
 ```bash
 MINOS_SHIELDSTRAL_URL=http://127.0.0.1:8000/v1/chat/completions \
-MINOS_UPSTREAM_HOSTS='["openrouter.ai"]' \
-  uv run uvicorn minos.app:app --port 8080 --no-access-log
+MINOS_UPSTREAM_HOSTS=openrouter.ai \
+  cargo run --release -p minos
 ```
 
 **3. Try it.** A forbidden prompt is blocked before any LLM is called, so it needs no
@@ -185,12 +187,15 @@ curl -s localhost:8080/v1/chat/completions -H 'content-type: application/json' \
 
 ### ⚙️ Settings
 
+Each setting is also a flag: `minos --help`.
+
 | Setting (`MINOS_` prefix) | Default | Purpose |
 |---|---|---|
+| `ADDRESS` | `127.0.0.1:8080`; image: `0.0.0.0:8080` | address to listen on |
 | `SHIELDSTRAL_URL` | `http://shieldstral:8000/v1/chat/completions` | Shieldstral endpoint on vLLM |
 | `SHIELDSTRAL_MODEL` | `mistralai/Shieldstral-1.0-3B` | the name vLLM serves it under: `--served-model-name`, by default the model |
 | `RULES_FILE` | `config/rules.yaml` | rules, relative to the working directory; reloaded on save |
-| `UPSTREAM_HOSTS` | none | hosts the gateway may name in `x-minos-upstream`, as a JSON list: `'["openrouter.ai"]'` |
+| `UPSTREAM_HOSTS` | none | hosts the gateway may name in `x-minos-upstream`, comma-separated: `openrouter.ai,vllm` |
 | `WINDOW_BYTES` | `256` | answer text per check: smaller streams more smoothly, larger costs fewer checks |
 | `CHUNK_BYTES` | `24000` | chunk size, at least 1000; must fit vLLM `--max-model-len` |
 | `MAX_BYTES` | `450000` | classifier input per check, summed over rules (an image counts 14 kB); more is blocked as "Too long" |
@@ -198,8 +203,8 @@ curl -s localhost:8080/v1/chat/completions -H 'content-type: application/json' \
 
 ### 🧪 Tests
 
-`uv run pytest -q` runs the unit tests with a fake Shieldstral; CI also runs ruff,
-checks 100 % coverage and builds the image. Live, end-to-end and load tests: [runbook](docs/operations.md#runbook).
+`cargo test` runs the unit tests with a fake Shieldstral; CI also runs rustfmt and
+clippy and builds the image. Live, end-to-end and load tests: [runbook](docs/operations.md#runbook).
 
 ## 📈 Performance
 

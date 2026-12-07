@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Python from .python-version, packages from uv.lock.
-      - uses: astral-sh/setup-uv@v10
-      - run: uv sync --locked
-      - run: uv run ruff check .
-      # Live suites skip themselves without SHIELDSTRAL_LIVE_URL / MINOS_LIVE_URL.
-      - run: uv run pytest -q --cov=minos --cov-report=term-missing --cov-fail-under=100
+      # Toolchain from rust-toolchain.toml, which rustup installs on first use.
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Live suites are ignored: they need SHIELDSTRAL_LIVE_URL or MINOS_LIVE_URL.
+      - run: cargo test --locked
 
   image:
     needs: test

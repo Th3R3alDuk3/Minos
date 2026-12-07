@@ -1,0 +1,32 @@
+[package]
+name = "minos"
+description = "Guardrail proxy for OpenAI-compatible LLM chats: checks prompts and streamed answers with keywords and a local Shieldstral classifier."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+minos_guard = { workspace = true }
+
+anyhow = { workspace = true }
+axum = { workspace = true }
+bytes = { workspace = true }
+clap = { workspace = true }
+futures = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tempfile = { workspace = true }
+tower = { workspace = true }
+wiremock = { workspace = true }
+
+[lints]
+workspace = true

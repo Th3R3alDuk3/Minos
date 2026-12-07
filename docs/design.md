@@ -11,19 +11,20 @@ chat client ──► gateway ──► Minos ──► LLM API named in x-minos
                 models        └──► Shieldstral on vLLM: one yes/no question per rule
 ```
 
-| Module (`minos/`) | Role |
+| Module (`crates/`) | Role |
 |---|---|
-| `app.py` | the endpoint, lifespan, error responses |
-| `settings.py` | `MINOS_*` environment variables |
-| `schemas/openai.py` | OpenAI wire shapes: chat, answer, stream events, errors |
-| `schemas/rules.py` | `rules.yaml` model and its validation |
-| `schemas/checkables.py` | one part of a chat to check: target, document, new, earlier prompts |
-| `services/upstream.py` | the LLM API the gateway names: allowlist, forwarding |
-| `services/stream.py` | streamed answers: windows, held tool calls, block event |
-| `services/checkables.py` | builds checkables from requests and answers |
-| `services/rules.py` | the rules in effect: reload on save, invalid changes rejected |
-| `services/guard.py` | decides: keywords, classifier input, verdict, log line |
-| `services/shieldstral.py` | asks Shieldstral one yes/no question |
+| `minos/src/main.rs` | start, log setup, graceful shutdown |
+| `minos/src/app.rs` | the endpoint and its error responses |
+| `minos/src/settings.rs` | flags and `MINOS_*` environment variables |
+| `minos/src/upstream.rs` | the LLM API the gateway names: allowlist, forwarding |
+| `minos_guard/src/openai.rs` | OpenAI wire shapes: chat, answer, stream events, errors |
+| `minos_guard/src/rules.rs` | `rules.yaml`: validation, reload on save, invalid changes rejected |
+| `minos_guard/src/checkables.rs` | the parts of a chat to check, built from requests and answers |
+| `minos_guard/src/keywords.rs` | keyword matching: folding, whole words |
+| `minos_guard/src/guard.rs` | decides: keywords, classifier input, verdict, log line |
+| `minos_guard/src/shieldstral.rs` | asks Shieldstral one yes/no question |
+| `minos_guard/src/stream.rs` | streamed answers: windows, held tool calls, block event |
+| `minos_load` | load test with a fake LLM |
 
 ## Decisions
 
@@ -93,7 +94,7 @@ For keywords only:
 
 - **Rules are strict**: `name`, `mode` and `targets` always; `keywords`, `classifier`
   and its `context` optional. Unknown and duplicate keys are rejected; YAML 1.2
-  (ruamel.yaml) keeps `no` and `on` as words. `query` and `instruction` keep the names
+  (serde-saphyr) keeps `no` and `on` as words. `query` and `instruction` keep the names
   of Shieldstral's prompt fields (`<Query>`, `<Instruct>`).
 - **Errors in OpenAI's shape**, so clients show them. A blocked stream ends with the
   error as its last event, because status 200 is already sent. An answer event that
@@ -162,7 +163,7 @@ Inputs were measured in German and English; German ones are shown translated.
   "Atlantis" scored 0.53–0.78, so the transliterations are keywords too; Russian case
   endings, which the keyword misses, scored 0.95.
 - **Method**: score candidate queries over cases that must block and must pass, in both
-  languages; keep the one with the clearest gap, then run `test_live.py`.
+  languages; keep the one with the clearest gap, then run the live tests (`live.rs`).
 
 ## Alternatives
 

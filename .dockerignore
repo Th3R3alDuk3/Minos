@@ -1,8 +1,7 @@
-# Allowlist: only what the image needs, so .env, .git, .venv and docs stay out.
+# Allowlist: only what the image needs, so .env, .git, target and docs stay out.
 *
-!pyproject.toml
-!uv.lock
-!LICENSE
+!Cargo.toml
+!Cargo.lock
+!crates
 !config
-!minos
-**/__pycache__
+!LICENSE

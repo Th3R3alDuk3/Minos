@@ -1,14 +1,16 @@
-FROM python:3.14-slim
-COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /bin/uv
+FROM rust:1.100-slim-trixie AS build
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked --bin minos && cp target/release/minos /minos
 
+# glibc, CA certificates and a non-root user, nothing else.
+FROM gcr.io/distroless/cc-debian13:nonroot
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --compile-bytecode --no-cache
-
 COPY LICENSE ./
 COPY config ./config
-COPY minos ./minos
-ENV PATH="/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-USER nobody
+COPY --from=build /minos /usr/local/bin/minos
+ENV MINOS_ADDRESS=0.0.0.0:8080
 EXPOSE 8080
-CMD ["uvicorn", "minos.app:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+ENTRYPOINT ["minos"]
