@@ -225,7 +225,7 @@ class Guard:
 
         # All rules at once (vLLM batches); any error ends in HTTP 500: fail closed.
         scores = await gather(*(
-            self._score(rule, keyword, batch, rules.instructions)
+            self._score(rule, keyword, batch)
             for rule, keyword, batch in zip(
                 applicable, keywords, documents, strict=True
             )
@@ -263,7 +263,6 @@ class Guard:
         rule: Rule,
         keyword: str | None,
         documents: list[Document],
-        instructions: dict[str, str],
     ) -> Score:
 
         if keyword is not None:
@@ -275,7 +274,7 @@ class Guard:
         classifier = rule.classifier
         values = await gather(*(
             self.shieldstral.yes_probability(
-                instructions[classifier.instruction],
+                classifier.instruction,
                 classifier.query,
                 document,
             )

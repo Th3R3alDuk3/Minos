@@ -1,7 +1,7 @@
 # Design
 
-Why Minos works the way it does. Everything here was measured live in December 2026,
-not taken from docs. Running and testing: [operations.md](operations.md).
+Why Minos works the way it does. All numbers were measured live in December 2026.
+Running and testing: [operations.md](operations.md).
 
 ## Architecture
 
@@ -16,7 +16,7 @@ chat client ──► gateway ──► Minos ──► LLM API named in x-minos
 | `app.py` | the endpoint, lifespan, error responses |
 | `settings.py` | `MINOS_*` environment variables |
 | `schemas/openai.py` | OpenAI wire shapes: chat, answer, stream events, errors |
-| `schemas/rules.py` | `rules.toml` model and its validation |
+| `schemas/rules.py` | `rules.yaml` model and its validation |
 | `schemas/checkables.py` | one part of a chat to check: target, document, new, earlier prompts |
 | `services/upstream.py` | the LLM API the gateway names: allowlist, forwarding |
 | `services/stream.py` | streamed answers: windows, held tool calls, block event |
@@ -52,7 +52,7 @@ chat client ──► gateway ──► Minos ──► LLM API named in x-minos
   runs a tool call as soon as it has it. Text before the call streams as usual.
 - **Tool definitions and `response_format` count as `system`**: they steer the model
   like a system prompt. They and tool call arguments are read as their keys and
-  strings, not as JSON, whose escapes (`\n`, `T`) would hide keywords. Legacy
+  strings, not as JSON, whose escapes (`\n`, `\u0054`) would hide keywords. Legacy
   function calling (`functions`, `function_call`) gets 422, as Minos does not read it.
 - **Images only as `data:` URLs**: vLLM would fetch any other URL from inside the
   Docker network (SSRF).
@@ -91,13 +91,15 @@ For keywords only:
 
 ### Rules and Errors
 
-- **Rules are explicit**: `name`, `mode`, `targets`, `keywords` always;
-  `[rule.classifier]` optional; unknown keys are rejected. `query` and `instruction`
-  keep the names of Shieldstral's prompt fields (`<Query>`, `<Instruct>`).
+- **Rules are strict**: `name`, `mode` and `targets` always; `keywords`, `classifier`
+  and its `context` optional. Unknown and duplicate keys are rejected; YAML 1.2
+  (ruamel.yaml) keeps `no` and `on` as words. `query` and `instruction` keep the names
+  of Shieldstral's prompt fields (`<Query>`, `<Instruct>`).
 - **Errors in OpenAI's shape**, so clients show them. A blocked stream ends with the
   error as its last event, because status 200 is already sent. An answer event that
   is not JSON ends the stream.
-- **Fail closed**: any failure of Minos, Shieldstral or the rules file blocks the chat.
+- **Fail closed**: any failure of Minos or Shieldstral blocks the chat. Invalid rules
+  stop the start; an invalid change later keeps the previous rules.
 
 ### Rejected
 

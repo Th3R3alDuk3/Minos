@@ -82,22 +82,22 @@ Each rule checks in two ways:
 
 ## 📜 Rules
 
-All rules live in [`config/rules.toml`](config/rules.toml). Minos reloads it on every
+All rules live in [`config/rules.yaml`](config/rules.yaml). Minos reloads it on every
 save and logs how many rules it loaded; an invalid change is rejected with an error in
 the log, and the rules before it stay in effect.
 
-```toml
-[[rule]]
-name = "El Dorado"
-mode = "monitor"             # log only; switch to "block" once the scores look right
-targets = ["prompt", "response"]
-keywords = ["El Dorado"]
-
-  [rule.classifier]          # optional; leave it out for a keyword-only rule
-  instruction = "topic"      # role and strictness, from [instructions]
-  query = "Does this text ask about or provide information about El Dorado?"
-  threshold = 0.5            # block when P(yes) > threshold
-  context = 2                # read the 2 user messages before a new prompt too
+```yaml
+rules:
+  - name: El Dorado
+    mode: monitor              # log only; switch to block once the scores look right
+    targets: [prompt, response]
+    keywords: [El Dorado]      # optional
+    classifier:                # optional; leave it out for a keyword-only rule
+      instruction: >-          # role and strictness
+        You enforce a topic ban for a company AI chat assistant. …
+      query: Does this text ask about or provide information about El Dorado?
+      threshold: 0.5           # block when P(yes) > threshold
+      context: 2               # optional: read the 2 user messages before a new prompt too
 ```
 
 | Target | Checks |
@@ -151,14 +151,14 @@ docker run -d --name minos --network minos -p 8080:8080 \
   -v "$PWD/config:/app/config:ro" \
   -e MINOS_SHIELDSTRAL_URL=http://shieldstral:8000/v1/chat/completions \
   -e MINOS_SHIELDSTRAL_MODEL=mistralai/Shieldstral-1.0-3B \
-  -e MINOS_RULES_FILE=config/rules.toml \
+  -e MINOS_RULES_FILE=config/rules.yaml \
   -e MINOS_UPSTREAM_HOSTS='["openrouter.ai"]' \
   -e MINOS_WINDOW_BYTES=256 \
   -e MINOS_CHUNK_BYTES=24000 \
   -e MINOS_MAX_BYTES=450000 \
   -e MINOS_MAX_CONCURRENCY=64 \
   minos
-docker logs -f minos              # INFO: Loaded config/rules.toml: 7 rules
+docker logs -f minos              # INFO: Loaded config/rules.yaml: 7 rules
 ```
 
 Or without Docker, from the repository root:
@@ -189,7 +189,7 @@ curl -s localhost:8080/v1/chat/completions -H 'content-type: application/json' \
 |---|---|---|
 | `SHIELDSTRAL_URL` | `http://shieldstral:8000/v1/chat/completions` | Shieldstral endpoint on vLLM |
 | `SHIELDSTRAL_MODEL` | `mistralai/Shieldstral-1.0-3B` | the name vLLM serves it under: `--served-model-name`, by default the model |
-| `RULES_FILE` | `config/rules.toml` | rules, relative to the working directory; reloaded on save |
+| `RULES_FILE` | `config/rules.yaml` | rules, relative to the working directory; reloaded on save |
 | `UPSTREAM_HOSTS` | none | hosts the gateway may name in `x-minos-upstream`, as a JSON list: `'["openrouter.ai"]'` |
 | `WINDOW_BYTES` | `256` | answer text per check: smaller streams more smoothly, larger costs fewer checks |
 | `CHUNK_BYTES` | `24000` | chunk size, at least 1000; must fit vLLM `--max-model-len` |
@@ -198,8 +198,8 @@ curl -s localhost:8080/v1/chat/completions -H 'content-type: application/json' \
 
 ### 🧪 Tests
 
-`uv run pytest -q` runs everything with a fake Shieldstral; CI also runs ruff, checks
-100 % coverage and builds the image. Live, end-to-end and load tests: [runbook](docs/operations.md#runbook).
+`uv run pytest -q` runs the unit tests with a fake Shieldstral; CI also runs ruff,
+checks 100 % coverage and builds the image. Live, end-to-end and load tests: [runbook](docs/operations.md#runbook).
 
 ## 📈 Performance
 
@@ -214,7 +214,7 @@ Measurements: [operations.md](docs/operations.md#capacity).
 ## 🚧 Limits
 
 > [!WARNING]
-> Tested against 62 known attacks ([attacks.md](docs/attacks.md)). These still pass:
+> Tested against 60 known attacks ([attacks.md](docs/attacks.md)). These still pass:
 >
 > - encoded text (base64 …) in prompts, and answers written in code or as acrostics;
 > - random spelling variants after a few tries (Best-of-N) and rare languages (Zulu);
@@ -231,7 +231,7 @@ Measurements: [operations.md](docs/operations.md#capacity).
 | Document | Contents |
 |---|---|
 | [design.md](docs/design.md) | architecture, decisions, calibration, alternatives |
-| [operations.md](docs/operations.md) | runbook, tests, capacity, gateway setup, Open WebUI |
+| [operations.md](docs/operations.md) | gateway setup, runbook, tests, capacity, Open WebUI |
 | [attacks.md](docs/attacks.md) | attacks tested, results and sources |
 | [classifiers.md](docs/classifiers.md) | Shieldstral vs. other guard and decision models |
 | [backlog.md](docs/backlog.md) | open work |

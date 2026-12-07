@@ -2,6 +2,7 @@ from asyncio import Event
 from logging import getLogger
 from pathlib import Path
 
+from ruamel.yaml import YAMLError
 from watchfiles import awatch
 
 from minos.schemas.rules import Rules
@@ -29,8 +30,8 @@ class RulesStore:
 
         try:
             self.current = self._load()
-        except (OSError, ValueError) as error:
-            # ValueError: invalid TOML, UTF-8 or rules.
+        except (OSError, YAMLError, ValueError) as error:
+            # ValueError: invalid UTF-8 or rules.
             logger.error(f"Rejected {self.path}, previous rules stay: {error}")
 
     # Until stop is set.

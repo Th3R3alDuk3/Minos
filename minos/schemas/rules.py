@@ -1,4 +1,3 @@
-from tomllib import loads
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -9,6 +8,7 @@ from pydantic import (
     StringConstraints,
     model_validator,
 )
+from ruamel.yaml import YAML
 
 from minos.schemas.checkables import Target
 
@@ -21,17 +21,17 @@ Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Classifier(BaseModel):
-    # Unknown keys fail, so a typo in rules.toml cannot switch a check off.
+    # Unknown keys fail, so a typo in rules.yaml cannot switch a check off.
     model_config = ConfigDict(extra="forbid")
 
-    # Name of a text in [instructions]: role and strictness (<Instruct>).
+    # Role and strictness (<Instruct>).
     instruction: str
     # One yes/no question (<Query>), in English.
     query: str
     # Hit when P(yes) > threshold.
     threshold: float = Field(gt=0, lt=1)
     # Earlier user messages judged together with a new prompt.
-    context: NonNegativeInt
+    context: NonNegativeInt = 0
 
 
 class Rule(BaseModel):
@@ -40,7 +40,7 @@ class Rule(BaseModel):
     name: str
     mode: Mode
     targets: frozenset[Target] = Field(min_length=1)
-    keywords: list[Keyword]
+    keywords: list[Keyword] = []
     classifier: Classifier | None = None
 
     @model_validator(mode="after")
@@ -67,26 +67,13 @@ class Messages(BaseModel):
 class Rules(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # Name -> text, used by classifier.instruction.
-    instructions: dict[str, str]
     messages: Messages
-    rules: list[Rule] = Field(alias="rule")
+    rules: list[Rule]
 
     @classmethod
     def from_text(cls, text: str) -> Self:
-        return cls.model_validate(loads(text))
-
-    @model_validator(mode="after")
-    def check_instruction_names(self) -> Self:
-
-        for rule in self.rules:
-            if rule.classifier and rule.classifier.instruction not in self.instructions:
-                raise ValueError(
-                    f"rule {rule.name!r} uses unknown instruction "
-                    f"{rule.classifier.instruction!r}"
-                )
-
-        return self
+        # YAML 1.2: duplicate keys fail, and "no" or "on" stay strings.
+        return cls.model_validate(YAML(typ="safe").load(text))
 
     @model_validator(mode="after")
     def check_unique_names(self) -> Self:

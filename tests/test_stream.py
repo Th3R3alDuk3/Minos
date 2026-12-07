@@ -11,24 +11,19 @@ from minos.services.stream import blocked_event, checked_stream
 from test_guard import make_guard
 
 RULES = """
-[instructions]
-topic = "topic"
+messages:
+  request: blocked {rules}
+  response: answer blocked {rules}
 
-[messages]
-request = "blocked {rules}"
-response = "answer blocked {rules}"
-
-[[rule]]
-name = "Atlantis"
-mode = "block"
-targets = ["tool_call", "response"]
-keywords = ["Atlantis"]
-
-[rule.classifier]
-instruction = "topic"
-threshold = 0.5
-context = 0
-query = "atlantis"
+rules:
+  - name: Atlantis
+    mode: block
+    targets: [tool_call, response]
+    keywords: [Atlantis]
+    classifier:
+      instruction: topic
+      query: atlantis
+      threshold: 0.5
 """
 
 BLOCKED = blocked_event("answer blocked Atlantis")

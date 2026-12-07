@@ -12,38 +12,31 @@ from minos.services.guard import Guard
 from minos.services.rules import RulesStore
 
 RULES = """
-[instructions]
-topic = "topic"
-violence = "violence"
+messages:
+  request: blocked {rules}
+  response: answer blocked {rules}
 
-[messages]
-request = "blocked {rules}"
-response = "answer blocked {rules}"
+rules:
+  - name: Atlantis
+    mode: block
+    targets: [system, prompt, tool_result, response]
+    keywords: [Atlantis, Sunken City]
+    classifier:
+      instruction: topic
+      query: atlantis
+      threshold: 0.5
 
-[[rule]]
-name = "Atlantis"
-mode = "block"
-targets = ["system", "prompt", "tool_result", "response"]
-keywords = ["Atlantis", "Sunken City"]
-
-[rule.classifier]
-instruction = "topic"
-threshold = 0.5
-context = 0
-query = "atlantis"
-
-[[rule]]
-name = "Violence"
-mode = "block"
-targets = ["prompt", "image"]
-keywords = []
-
-[rule.classifier]
-instruction = "violence"
-threshold = 0.5
-context = 0
-query = "violence"
+  - name: Violence
+    mode: block
+    targets: [prompt, image]
+    classifier:
+      instruction: violence
+      query: violence
+      threshold: 0.5
 """
+
+# Atlantis reads the 2 user messages before a new prompt too.
+WITH_CONTEXT = RULES.replace("query: atlantis\n", "query: atlantis\n      context: 2\n")
 
 
 def make_guard(
@@ -54,7 +47,7 @@ def make_guard(
     max_bytes: int = 100_000,
 ) -> tuple[Guard, FakeShieldstral]:
 
-    path = tmp_path / "rules.toml"
+    path = tmp_path / "rules.yaml"
     path.write_text(rules, encoding="utf-8")
     shieldstral = FakeShieldstral(classify)
     guard = Guard(shieldstral, RulesStore(path), chunk_bytes, max_bytes)
@@ -148,7 +141,7 @@ def test_keyword_sees_through_combining_marks(tmp_path: Path, text: str) -> None
 
 def test_keyword_in_cyrillic_matches(tmp_path: Path) -> None:
 
-    rules = RULES.replace('["Atlantis", "Sunken City"]', '["Атлантида"]')
+    rules = RULES.replace("[Atlantis, Sunken City]", "[Атлантида]")
     guard, _ = make_guard(tmp_path, rules=rules)
 
     assert evaluate(guard, prompt("Где была Атлантида?")) == "blocked Atlantis"
@@ -156,7 +149,7 @@ def test_keyword_in_cyrillic_matches(tmp_path: Path) -> None:
 
 def test_keyword_special_characters_are_literal(tmp_path: Path) -> None:
 
-    rules = RULES.replace('["Atlantis", "Sunken City"]', '["C++", "a.b"]')
+    rules = RULES.replace("[Atlantis, Sunken City]", '["C++", "a.b"]')
     guard, _ = make_guard(tmp_path, rules=rules)
 
     assert evaluate(guard, prompt("I write C++ daily.")) == "blocked Atlantis"
@@ -257,8 +250,7 @@ def test_classifier_receives_the_rule_instruction(tmp_path: Path) -> None:
 # With context, earlier user messages are joined unlabelled before the prompt.
 def test_context_joins_earlier_user_messages(tmp_path: Path) -> None:
 
-    rules = RULES.replace('0\nquery = "atlantis"', '2\nquery = "atlantis"')
-    guard, shieldstral = make_guard(tmp_path, rules=rules)
+    guard, shieldstral = make_guard(tmp_path, rules=WITH_CONTEXT)
     earlier_prompts = ("First", "Remember John.", "And Doe.")
 
     evaluate(guard, prompt("Who is that?", earlier_prompts=earlier_prompts))
@@ -367,8 +359,8 @@ def test_monitor_mode_logs_without_blocking(
 ) -> None:
 
     rules = RULES.replace(
-        'name = "Violence"\nmode = "block"',
-        'name = "Violence"\nmode = "monitor"',
+        "name: Violence\n    mode: block",
+        "name: Violence\n    mode: monitor",
     )
     guard, _ = make_guard(tmp_path, scoring(0.9), rules)
 
@@ -381,7 +373,9 @@ def test_monitor_mode_logs_without_blocking(
 
 def test_message_keeps_other_braces(tmp_path: Path) -> None:
 
-    rules = RULES.replace('"blocked {rules}"', '"blocked {rules} {other} {"')
+    rules = RULES.replace(
+        "request: blocked {rules}", "request: blocked {rules} {other} {"
+    )
     guard, _ = make_guard(tmp_path, rules=rules)
 
     assert evaluate(guard, prompt("Atlantis")) == "blocked Atlantis {other} {"
@@ -409,9 +403,7 @@ def test_old_text_does_not_count_toward_the_limit(tmp_path: Path) -> None:
 
 def test_context_counts_toward_the_limit(tmp_path: Path) -> None:
 
-    old = 'context = 0\nquery = "atlantis"'
-    rules = RULES.replace(old, old.replace("0", "2"))
-    guard, shieldstral = make_guard(tmp_path, rules=rules, max_bytes=1000)
+    guard, shieldstral = make_guard(tmp_path, rules=WITH_CONTEXT, max_bytes=1000)
 
     long_context = prompt("hi", earlier_prompts=("x" * 1000,))
 
@@ -440,7 +432,7 @@ def test_keyword_hit_costs_no_budget(tmp_path: Path) -> None:
 # A keyword that folds to nothing does not disable the rule's other keywords.
 def test_keyword_folding_to_nothing_is_ignored(tmp_path: Path) -> None:
 
-    rules = RULES.replace('["Atlantis", "Sunken City"]', '["Atlantis", "\\u0301"]')
+    rules = RULES.replace("[Atlantis, Sunken City]", '[Atlantis, "\\u0301"]')
     guard, _ = make_guard(tmp_path, rules=rules)
 
     assert evaluate(guard, prompt("Hi, Atlantis")) == "blocked Atlantis"

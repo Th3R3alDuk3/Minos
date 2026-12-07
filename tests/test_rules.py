@@ -5,34 +5,32 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from ruamel.yaml.constructor import DuplicateKeyError
 
 from minos.schemas.rules import Rules
 from minos.services.rules import RulesStore
 
 BASE = """
-[instructions]
-topic = "topic"
+messages:
+  request: blocked {rules}
+  response: blocked {rules}
 
-[messages]
-request = "blocked {rules}"
-response = "blocked {rules}"
+rules:
 """
 
 RULE = """
-[[rule]]
-name = "Atlantis"
-mode = "block"
-targets = ["prompt", "response"]
-keywords = ["Atlantis"]
-
-[rule.classifier]
-instruction = "topic"
-threshold = 0.4
-context = 2
-query = "q"
+  - name: Atlantis
+    mode: block
+    targets: [prompt, response]
+    keywords: [Atlantis]
+    classifier:
+      instruction: topic
+      query: q
+      threshold: 0.4
+      context: 2
 """
 
-KEYWORD_RULE = RULE.partition("[rule.classifier]")[0]
+KEYWORD_RULE = RULE.partition("    classifier:")[0]
 
 
 def load(rules: str, base: str = BASE) -> Rules:
@@ -43,13 +41,13 @@ def without(field: str) -> str:
     return "\n".join(
         line
         for line in RULE.splitlines()
-        if not line.startswith(f"{field} =")
+        if not line.strip().startswith(f"{field}:")
     )
 
 
 def make_store(tmp_path: Path) -> RulesStore:
 
-    path = tmp_path / "rules.toml"
+    path = tmp_path / "rules.yaml"
     path.write_text(BASE + RULE, encoding="utf-8")
     return RulesStore(path)
 
@@ -83,24 +81,32 @@ def test_keyword_only_rule_loads() -> None:
 
 
 def test_classifier_only_rule_loads() -> None:
-    assert load(RULE.replace('["Atlantis"]', "[]")).rules[0].keywords == []
+    assert load(without("keywords")).rules[0].keywords == []
+
+
+def test_context_defaults_to_zero() -> None:
+
+    classifier = load(without("context")).rules[0].classifier
+
+    assert classifier is not None
+    assert classifier.context == 0
 
 
 def test_keywords_are_stripped() -> None:
 
-    rule = load(RULE.replace('"Atlantis"', '"  Atlantis "')).rules[0]
+    rule = load(RULE.replace("[Atlantis]", '["  Atlantis "]')).rules[0]
 
     assert rule.keywords == ["Atlantis"]
 
 
 def test_shipped_rules_file_is_valid() -> None:
-    assert Rules.from_text(Path("config/rules.toml").read_text(encoding="utf-8")).rules
+    assert Rules.from_text(Path("config/rules.yaml").read_text(encoding="utf-8")).rules
 
 
-# Every rule and classifier field must be set; there are no hidden defaults.
+# Only keywords and context are optional.
 @pytest.mark.parametrize(
     "field",
-    ["mode", "targets", "keywords", "instruction", "threshold", "context", "query"],
+    ["mode", "targets", "instruction", "query", "threshold"],
 )
 def test_fields_are_required(field: str) -> None:
     with pytest.raises(ValidationError, match=field):
@@ -109,7 +115,7 @@ def test_fields_are_required(field: str) -> None:
 
 def test_messages_require_both_phases() -> None:
 
-    base = BASE.replace('response = "blocked {rules}"\n', "")
+    base = BASE.replace("  response: blocked {rules}\n", "")
 
     with pytest.raises(ValidationError, match="response"):
         load(RULE, base)
@@ -124,13 +130,14 @@ def test_file_without_rules_is_rejected() -> None:
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        ('mode = "block"', 'mode = "warn"'),
-        ('"response"]', '"answer"]'),
-        ('targets = ["prompt", "response"]', "targets = []"),
-        ('keywords = ["Atlantis"]', 'keywords = ["  "]'),
-        ("threshold = 0.4", "threshold = 0"),
-        ("threshold = 0.4", "threshold = 1.0"),
-        ("context = 2", "context = -1"),
+        ("mode: block", "mode: warn"),
+        ("response]", "answer]"),
+        ("[prompt, response]", "[]"),
+        ("[Atlantis]", '["  "]'),
+        ("[Atlantis]", "[true]"),
+        ("threshold: 0.4", "threshold: 0"),
+        ("threshold: 0.4", "threshold: 1.0"),
+        ("context: 2", "context: -1"),
     ],
 )
 def test_invalid_values_are_rejected(old: str, new: str) -> None:
@@ -138,35 +145,48 @@ def test_invalid_values_are_rejected(old: str, new: str) -> None:
         load(RULE.replace(old, new))
 
 
-# Unknown keys fail in every table, so a typo cannot switch a check off.
-@pytest.mark.parametrize("table", ["[messages]", "[[rule]]", "[rule.classifier]"])
-def test_unknown_fields_are_rejected(table: str) -> None:
+# Unknown keys fail everywhere, so a typo cannot switch a check off.
+@pytest.mark.parametrize(
+    ("key", "unknown"),
+    [
+        ("  request:", "  unknown: true"),
+        ("    mode:", "    unknown: true"),
+        ("      query:", "      unknown: true"),
+        ("rules:", "unknown: true"),
+    ],
+    ids=["messages", "rule", "classifier", "top level"],
+)
+def test_unknown_fields_are_rejected(key: str, unknown: str) -> None:
 
-    text = (BASE + RULE).replace(table, f"{table}\nunknown = true")
+    text = (BASE + RULE).replace(key, f"{unknown}\n{key}")
 
     with pytest.raises(ValidationError, match="Extra inputs"):
         Rules.from_text(text)
 
 
-def test_defaults_table_is_rejected() -> None:
-    with pytest.raises(ValidationError, match="Extra inputs"):
-        load(RULE + '\n[defaults]\nmode = "block"\n')
+# A second key would silently win: "mode: monitor" after "mode: block".
+def test_duplicate_keys_are_rejected() -> None:
+    with pytest.raises(DuplicateKeyError):
+        load(RULE.replace("mode: block", "mode: block\n    mode: monitor"))
 
 
-def test_unknown_instruction_is_rejected() -> None:
-    with pytest.raises(ValidationError, match="unknown instruction"):
-        load(RULE.replace('instruction = "topic"', 'instruction = "missing"'))
+# YAML 1.2: "NO" and "on" stay words, not booleans.
+def test_yes_no_words_stay_strings() -> None:
+
+    rule = load(RULE.replace("[Atlantis]", "[NO, on]")).rules[0]
+
+    assert rule.keywords == ["NO", "on"]
 
 
 def test_rule_without_keywords_or_classifier_is_rejected() -> None:
     with pytest.raises(ValidationError, match="needs keywords or a classifier"):
-        load(KEYWORD_RULE.replace('["Atlantis"]', "[]"))
+        load(KEYWORD_RULE.replace("[Atlantis]", "[]"))
 
 
 # Image rules need the classifier; keywords cannot read images.
 def test_image_target_requires_classifier() -> None:
     with pytest.raises(ValidationError, match="images without a classifier"):
-        load(KEYWORD_RULE.replace('"prompt"', '"image"'))
+        load(KEYWORD_RULE.replace("[prompt,", "[image,"))
 
 
 # Rule names must be unique; logs and messages use them.
@@ -189,7 +209,7 @@ def test_store_logs_how_many_rules_it_loaded(
 def test_store_applies_a_valid_change(tmp_path: Path) -> None:
 
     store = make_store(tmp_path)
-    save_in_place(store.path, BASE + RULE.replace('"block"', '"monitor"'))
+    save_in_place(store.path, BASE + RULE.replace("mode: block", "mode: monitor"))
 
     store.reload()
 
@@ -199,8 +219,8 @@ def test_store_applies_a_valid_change(tmp_path: Path) -> None:
 # An invalid change is rejected and logged; the rules before it stay.
 @pytest.mark.parametrize(
     "text",
-    [BASE + RULE.replace('"block"', '"warn"'), "[[rule]", None],
-    ids=["invalid rule", "invalid TOML", "file deleted"],
+    [BASE + RULE.replace("mode: block", "mode: warn"), "rules: [", None],
+    ids=["invalid rule", "invalid YAML", "file deleted"],
 )
 def test_store_rejects_an_invalid_change(
     tmp_path: Path,
@@ -242,7 +262,7 @@ def test_store_reloads_on_save(
 
         # The watcher starts in the background: saved until it sees a save.
         for _ in range(50):
-            save(store.path, BASE + RULE.replace('"block"', '"monitor"'))
+            save(store.path, BASE + RULE.replace("mode: block", "mode: monitor"))
             await sleep(0.1)
             if store.current.rules[0].mode == "monitor":
                 break

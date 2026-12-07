@@ -177,9 +177,9 @@ def by_rule(table: dict[str, dict[str, list[dict]]]) -> list:
 def rules_store(tmp_path_factory: pytest.TempPathFactory) -> RulesStore:
 
     # Monitor rules judged as if they blocked.
-    text = Path("config/rules.toml").read_text(encoding="utf-8")
-    path = tmp_path_factory.mktemp("rules") / "rules.toml"
-    text = text.replace('mode = "monitor"', 'mode = "block"')
+    text = Path("config/rules.yaml").read_text(encoding="utf-8")
+    path = tmp_path_factory.mktemp("rules") / "rules.yaml"
+    text = text.replace("mode: monitor", "mode: block")
     path.write_text(text, encoding="utf-8")
 
     return RulesStore(path)

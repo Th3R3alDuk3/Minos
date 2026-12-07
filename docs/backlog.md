@@ -19,8 +19,8 @@ Open work, numbered so the other docs can refer to items.
      needs `mode="isolated"` (1.5–2.2 % of top answers differ slightly); `fast=True`
      compiles it for 9–18 times the speed.
    - **Steps:**
-     1. Make the classifier swappable: a `Classifier` protocol with
-        `yes_probability`, which `Shieldstral` already fits; a `PplxDecider` client;
+     1. Make the classifier swappable: a protocol with `yes_probability`, which
+        `Shieldstral` already fits; a `PplxDecider` client;
         a setting `MINOS_CLASSIFIER`; one rules file per classifier, because
         thresholds and queries are calibrated per model.
      2. Wrap `pplx_decider` in a small HTTP server. On a 16 GB GPU, pause Shieldstral

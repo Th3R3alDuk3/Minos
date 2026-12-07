@@ -11,26 +11,22 @@ from minos.app import app, get_upstream
 from minos.services.upstream import UPSTREAM_HEADER, Upstream
 
 RULES = """
-[instructions]
-topic = "topic"
+messages:
+  request: blocked {rules}
+  response: answer blocked {rules}
 
-[messages]
-request = "blocked {rules}"
-response = "answer blocked {rules}"
-
-[[rule]]
-name = "Atlantis"
-mode = "block"
-targets = ["prompt", "tool_call", "response"]
-keywords = ["Atlantis"]
+rules:
+  - name: Atlantis
+    mode: block
+    targets: [prompt, tool_call, response]
+    keywords: [Atlantis]
 """
 
 CLASSIFIER_RULES = RULES + """
-[rule.classifier]
-instruction = "topic"
-threshold = 0.5
-context = 0
-query = "q"
+    classifier:
+      instruction: topic
+      query: q
+      threshold: 0.5
 """
 
 LLM_URL = "https://llm.test/v1"
@@ -81,7 +77,7 @@ def serve(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Serve]:
         headers: dict[str, str] | None = None,
     ) -> TestClient:
 
-        path = tmp_path / "rules.toml"
+        path = tmp_path / "rules.yaml"
         path.write_text(rules, encoding="utf-8")
         monkeypatch.setenv("MINOS_RULES_FILE", str(path))
         # Nothing listens on port 9: every Shieldstral call fails.
@@ -297,7 +293,7 @@ def test_other_endpoints_are_not_found(serve: Serve) -> None:
 
 def test_invalid_rules_stop_startup(serve: Serve) -> None:
 
-    rules = RULES.replace('"block"', '"warn"')
+    rules = RULES.replace("mode: block", "mode: warn")
 
     with pytest.raises(ValidationError), serve(rules=rules):
         pass

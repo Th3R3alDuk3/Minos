@@ -120,7 +120,7 @@ def classify(query: str, document: Document) -> float:
 @pytest.fixture(scope="module")
 def guard() -> Guard:
 
-    rules_store = RulesStore(Path("config/rules.toml"))
+    rules_store = RulesStore(Path("config/rules.yaml"))
     shieldstral = FakeShieldstral(classify)
     return Guard(shieldstral, rules_store, chunk_bytes=24000, max_bytes=450_000)
 

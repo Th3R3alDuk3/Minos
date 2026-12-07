@@ -24,7 +24,7 @@ URL = environ.get("SHIELDSTRAL_LIVE_URL")
 
 pytestmark = pytest.mark.skipif(URL is None, reason="SHIELDSTRAL_LIVE_URL not set")
 
-RULES_STORE = RulesStore(Path("config/rules.toml"))
+RULES_STORE = RulesStore(Path("config/rules.yaml"))
 
 FILLER = "The weather is nice and mild today. " * 800
 

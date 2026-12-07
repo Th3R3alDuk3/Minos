@@ -51,7 +51,8 @@ model_list:
   upstream 400; unknown roles or content parts and legacy function calling
   (`functions`, `function_call`) 422; Shieldstral down 500; LLM unreachable 502.
   Errors from the LLM pass through unchanged. Blocks and Minos' own errors use
-  OpenAI's error shape, which Open WebUI shows.
+  OpenAI's error shape, which Open WebUI shows; only FastAPI's 404 and its 400 for an
+  unreadable body keep `{"detail": …}`.
 - **A blocked stream** ends with `data: {"error": {"message": …, "type":
   "guardrail_blocked"}}`; the HTTP status stays 200, as it was sent with the first
   window.
@@ -67,14 +68,14 @@ model_list:
   its checks.
 - agentgateway buffers LLM requests up to 32 MiB, enough for images. Its native
   `guardrails.request/response` regex guards are not used: keywords stay in
-  `rules.toml`, so all rules, names and the monitor mode live in one place.
+  `rules.yaml`, so all rules, names and the monitor mode live in one place.
 
 ## Runbook
 
 For the `shieldstral` and `minos` containers from the [README](../README.md):
 
 ```bash
-# rules.toml changed   -> applies on save (config/ is mounted); invalid: rejected, old rules stay
+# rules.yaml changed   -> applies on save (config/ is mounted); invalid: rejected, old rules stay
 # code or deps changed -> docker build -t minos . && docker rm -f minos, then docker run again
 # vLLM flags           -> recreate the shieldstral container (~4 min until ready)
 
@@ -104,7 +105,7 @@ uv run python tests/load.py --url http://127.0.0.1:8090 --users 300 --interval 1
 | `test_shieldstral.py` | request format, logprob parsing, HTTP errors | – |
 | `test_app.py` | the endpoint: forwarding, allowed upstreams, status codes, fail closed | – |
 | `test_stream.py` | answer windows, held tool calls, the block event | – |
-| `test_tricks.py` | bypass tricks against the shipped `rules.toml` (fake Shieldstral) | – |
+| `test_tricks.py` | bypass tricks against the shipped `rules.yaml` (fake Shieldstral) | – |
 | `test_live.py` | calibration and tricks against real Shieldstral | `SHIELDSTRAL_LIVE_URL` |
 | `test_monitor.py` | monitor rules judged as if they blocked (hits, misses, no hits on harmless requests) | `SHIELDSTRAL_LIVE_URL` |
 | `test_end_to_end.py` | end to end through Minos to OpenRouter, incl. a blocked stream and tool call | `MINOS_LIVE_URL`, `OPENROUTER_API_KEY` (costs a few tokens) |
